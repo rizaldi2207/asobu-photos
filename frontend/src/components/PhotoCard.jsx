@@ -13,19 +13,13 @@ export default function PhotoCard({
   onSetCover,
   readOnly,
 }) {
-  const ratio = photo.width && photo.height ? photo.height / photo.width : 0.72;
-
   return (
     <motion.figure
       className="photo-card"
       whileHover={{ y: -6 }}
       transition={{ type: "spring", stiffness: 300, damping: 24 }}
     >
-      <div
-        className="photo-frame"
-        style={{ paddingBottom: `${Math.min(Math.max(ratio, 0.5), 1.6) * 100}%` }}
-        onClick={onOpen}
-      >
+      <div className="photo-frame" onClick={onOpen}>
         <img
           src={photo.thumbUrl}
           alt={photo.originalName}
