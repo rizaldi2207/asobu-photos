@@ -6,7 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Asobu Photos is a containerized web photo/video gallery: upload, download, share-link,
 albums, and favorites. It runs as four Docker Compose services — a React SPA (nginx),
-an Express REST API, PostgreSQL (metadata), and MinIO (S3-compatible blob storage).
+an Express REST API, PostgreSQL (metadata), and RustFS (S3-compatible blob storage).
+
+RustFS replaced MinIO in Dec 2026 because `minio/minio` and `minio/mc` were removed from
+Docker Hub. The backend still uses the `minio` npm client and the `MINIO_*` env var names.
+Both work against any S3-compatible server, so "MinIO" in code and env names now means RustFS.
 
 ## Commands
 
@@ -15,11 +19,12 @@ Everything runs through Docker Compose; there is no top-level package.json.
 ```bash
 docker compose up -d --build     # build & start the full stack
 docker compose logs -f backend   # tail backend logs
-docker compose down              # stop (add -v to wipe pgdata/miniodata volumes)
+docker compose down              # stop (add -v to wipe pgdata/rustfsdata volumes)
 ```
 
-- App: http://localhost:8080 · Backend health: http://localhost:3000/api/health · MinIO console: http://localhost:9001
-- Copy `.env.example` to `.env` and set `MINIO_ROOT_PASSWORD` (required; compose refuses to start without it). Backend :3000 and MinIO :9000/:9001 are published on 127.0.0.1 only. If you change `FRONTEND_PORT`, also set `PUBLIC_BASE_URL` to match or share links break.
+- App: http://localhost:8080 · Backend health: http://localhost:3000/api/health · RustFS console: http://localhost:9001 (log in with `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`)
+- Copy `.env.example` to `.env` and set `MINIO_ROOT_PASSWORD` (required; compose refuses to start without it). It also becomes RustFS's root secret key. Backend :3000 and RustFS :9000/:9001 are published on 127.0.0.1 only. If you change `FRONTEND_PORT`, also set `PUBLIC_BASE_URL` to match or share links break.
+- The `rustfs` service is pinned to an explicit version (`rustfs/rustfs:1.0.7`); bump it deliberately. There is no bucket-init container: the backend's `ensureBucket()` creates the bucket on boot.
 
 Running a service outside its container (npm scripts exist only per-service):
 
@@ -40,16 +45,16 @@ go-to-definition, find-references, hover/type info, and diagnostics. Check LSP d
 ## Architecture
 
 **Blobs never touch the browser directly.** The frontend only ever calls `/api/*`.
-Original files and thumbnails live in MinIO under keys `originals/<uuid>` and
-`thumbs/<uuid>.webp`; PostgreSQL stores only metadata (the `object_key` / `thumb_key`
-pointers). Every image/video byte is streamed *through* the backend, so MinIO
+Original files and thumbnails live in RustFS (bucket `MINIO_BUCKET`, default `photos`) under keys
+`originals/<uuid>` and `thumbs/<uuid>.webp`; PostgreSQL stores only metadata (the `object_key` /
+`thumb_key` pointers). Every image/video byte is streamed *through* the backend, so storage
 credentials stay server-side. In production nginx proxies `/api/` to `backend:3000`;
 in Vite dev the same proxy is configured in `vite.config.js`.
 
 **Backend** (`backend/src`, ESM, Node 20):
-- `index.js` — Express app, mounts routers, central error handler. On startup calls `initSchema()` then `ensureBucket()`, both of which retry until Postgres/MinIO are reachable.
+- `index.js` — Express app, mounts routers, central error handler. On startup calls `initSchema()` then `ensureBucket()`, both of which retry until Postgres/RustFS are reachable.
 - `db/pool.js` — pg Pool + `query()` helper. `initSchema()` applies `db/schema.sql` idempotently (`CREATE TABLE IF NOT EXISTS …`) on every boot — this is the migration mechanism; edit `schema.sql` to change the schema.
-- `lib/storage.js` — MinIO client wrapper (`putObject`, `getObjectStream`, `getPartialObjectStream`, `removeObject`).
+- `lib/storage.js` — S3 client wrapper built on the `minio` npm package, pointed at RustFS via `MINIO_ENDPOINT=rustfs` (`putObject`, `getObjectStream`, `getPartialObjectStream`, `removeObject`).
 - `routes/photos.js` — upload, list, favorites, and blob streaming. Uploads use multer 2 disk storage (temp files in `os.tmpdir()`, deleted after each request; 1 GB/file, 50 files/request, 2 concurrent uploads per user). Stored mime type comes from `detectMimeType()` (sharp-detected raster formats + a video allowlist; SVG rejected), and `sendPhotoBlob()` always sends `nosniff` + a sandbox CSP. `sharp` builds a 640px webp thumbnail; for videos, `extractVideoFrame()` shells out to **ffmpeg** to grab a poster frame (falling back to a neutral placeholder). `streamBlob()` honors HTTP `Range` requests on originals so videos can seek.
 - `routes/albums.js` / `routes/share.js` — albums (many-to-many via `album_photos`) and share links (opaque `crypto.randomBytes` base64url tokens, kind = `photo`|`album`|`all`, optional expiry).
 
