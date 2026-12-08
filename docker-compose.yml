@@ -14,35 +14,27 @@ services:
       timeout: 5s
       retries: 10
 
-  minio:
-    image: minio/minio:latest
+  # RustFS: S3-compatible object storage (replaces MinIO, whose image was
+  # removed from Docker Hub). The backend still talks to it through the `minio`
+  # npm client and MINIO_* env vars. The bucket is created by the backend's
+  # ensureBucket() on startup.
+  rustfs:
+    image: rustfs/rustfs:1.0.7
     restart: unless-stopped
-    command: server /data --console-address ":9001"
+    command: /data
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD (min 8 chars) in .env}
+      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD (min 8 chars) in .env}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      # Bound to localhost only: MinIO holds every user's originals, and the
-      # backend reaches it over the compose network. Do not publish on 0.0.0.0.
+      # Bound to localhost only: object storage holds every user's originals, and
+      # the backend reaches it over the compose network. Do not publish on 0.0.0.0.
       - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
       - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
     volumes:
-      - miniodata:/data
-
-  createbuckets:
-    image: minio/mc:latest
-    depends_on:
-      - minio
-    # Retry the alias until MinIO accepts connections, then create the bucket.
-    entrypoint: >
-      /bin/sh -c "
-      until mc alias set local http://minio:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD (min 8 chars) in .env}; do
-        echo 'waiting for minio...'; sleep 2;
-      done;
-      mc mb --ignore-existing local/${MINIO_BUCKET:-photos};
-      echo 'Bucket ready';
-      exit 0;
-      "
+      - rustfsdata:/data
 
   backend:
     build: ./backend
@@ -50,12 +42,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      minio:
+      rustfs:
         condition: service_started
     environment:
       PORT: 3000
       DATABASE_URL: postgres://${POSTGRES_USER:-asobu}:${POSTGRES_PASSWORD:-asobu_secret}@db:5432/${POSTGRES_DB:-asobu_photos}
-      MINIO_ENDPOINT: minio
+      MINIO_ENDPOINT: rustfs
       MINIO_PORT: 9000
       MINIO_USE_SSL: "false"
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
@@ -93,4 +85,7 @@ services:
 
 volumes:
   pgdata:
-  miniodata:
+  # The old MinIO volume (asobuphotos_miniodata) is intentionally no longer
+  # listed, so `docker compose down -v` cannot delete it while it is kept as a
+  # rollback copy. Remove it by hand once RustFS has proven itself.
+  rustfsdata:
