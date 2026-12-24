@@ -1,5 +1,18 @@
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { IconHeart, IconDownload, IconShare, IconTrash, IconPlay, IconCover } from "./icons.jsx";
+import {
+  IconHeart,
+  IconDownload,
+  IconShare,
+  IconTrash,
+  IconPlay,
+  IconCover,
+  IconCheck,
+} from "./icons.jsx";
+import "./selection.css";
+
+const LONG_PRESS_MS = 450;
+const MOVE_TOLERANCE = 10; // px of drift allowed before the press counts as a scroll/drag
 
 export default function PhotoCard({
   photo,
@@ -12,20 +25,101 @@ export default function PhotoCard({
   isCover = false,
   onSetCover,
   readOnly,
+  // Selection: long-press calls onLongPress; while selectionMode is on, a
+  // plain click calls onToggleSelect instead of opening the lightbox.
+  selectionMode = false,
+  selected = false,
+  onLongPress,
+  onToggleSelect,
 }) {
+  const [pressing, setPressing] = useState(false);
+  const timerRef = useRef(null);
+  const startRef = useRef(null);
+  const firedRef = useRef(false); // long-press fired → swallow the click that follows
+
+  const cancelPress = () => {
+    clearTimeout(timerRef.current);
+    timerRef.current = null;
+    startRef.current = null;
+    setPressing(false);
+  };
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+
+  const onPointerDown = (e) => {
+    firedRef.current = false;
+    if (!onLongPress || e.button !== 0) return;
+    if (e.target.closest(".chip")) return; // pressing an action button
+    startRef.current = { x: e.clientX, y: e.clientY };
+    setPressing(true);
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      firedRef.current = true;
+      setPressing(false);
+      navigator.vibrate?.(25);
+      onLongPress(photo);
+    }, LONG_PRESS_MS);
+  };
+
+  const onPointerMove = (e) => {
+    const s = startRef.current;
+    if (!s || !timerRef.current) return;
+    if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > MOVE_TOLERANCE) cancelPress();
+  };
+
+  const onClick = () => {
+    if (firedRef.current) {
+      firedRef.current = false;
+      return;
+    }
+    if (selectionMode) onToggleSelect?.(photo);
+    else onOpen?.();
+  };
+
+  // Suppress the browser's long-press menu (Android) while a press is armed or
+  // has just fired; a normal right-click still gets the native menu.
+  const onContextMenu = (e) => {
+    if (timerRef.current || firedRef.current || selectionMode) e.preventDefault();
+  };
+
+  const cls = [
+    "photo-card",
+    selectionMode && "selecting",
+    selected && "selected",
+    pressing && "pressing",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <motion.figure
-      className="photo-card"
-      whileHover={{ y: -6 }}
+      className={cls}
+      whileHover={selectionMode ? undefined : { y: -6 }}
       transition={{ type: "spring", stiffness: 300, damping: 24 }}
     >
-      <div className="photo-frame" onClick={onOpen}>
+      <div
+        className="photo-frame"
+        onClick={onClick}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={cancelPress}
+        onPointerLeave={cancelPress}
+        onPointerCancel={cancelPress}
+        onContextMenu={onContextMenu}
+        aria-pressed={selectionMode ? selected : undefined}
+      >
         <img
           src={photo.thumbUrl}
           alt={photo.originalName}
           loading="lazy"
           decoding="async"
+          draggable={false}
         />
+        {selectionMode && (
+          <span className="select-check" aria-hidden="true">
+            <IconCheck width={15} height={15} strokeWidth={3} />
+          </span>
+        )}
         {photo.kind === "video" && (
           <span className="play-badge">
             <IconPlay width={22} height={22} />

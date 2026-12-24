@@ -39,7 +39,12 @@ export default function MasonryGrid({
   coverPhotoId = null,
   onSetCover,
   readOnly = false,
+  // Selection (optional): a Set of selected ids, long-press and toggle handlers.
+  selectedIds = null,
+  onLongPress,
+  onToggleSelect,
 }) {
+  const selectionMode = !!selectedIds && selectedIds.size > 0;
   const colCount = useColumnCount();
   const cols = Array.from({ length: colCount }, () => []);
   photos.forEach((photo, i) => cols[i % colCount].push({ photo, index: i }));
@@ -65,6 +70,10 @@ export default function MasonryGrid({
                 isCover={coverPhotoId === photo.id}
                 onSetCover={onSetCover}
                 readOnly={readOnly}
+                selectionMode={selectionMode}
+                selected={selectionMode && selectedIds.has(photo.id)}
+                onLongPress={readOnly ? undefined : onLongPress}
+                onToggleSelect={onToggleSelect}
               />
             </div>
           ))}

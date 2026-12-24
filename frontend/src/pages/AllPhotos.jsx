@@ -1,13 +1,16 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { motion } from "framer-motion";
-import { Photos } from "../api/client.js";
+import { Photos, Albums as AlbumsApi } from "../api/client.js";
 import { useToast } from "../components/Toast.jsx";
 import MasonryGrid from "../components/MasonryGrid.jsx";
 import Lightbox from "../components/Lightbox.jsx";
 import ShareModal from "../components/ShareModal.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import SortControl from "../components/SortControl.jsx";
-import { IconShare } from "../components/icons.jsx";
+import SelectionBar from "../components/SelectionBar.jsx";
+import AlbumChooser from "../components/AlbumChooser.jsx";
+import usePhotoSelection, { runBulk } from "../components/usePhotoSelection.js";
+import { IconShare, IconHeart, IconAlbums, IconTrash } from "../components/icons.jsx";
 
 const PAGE = 60;
 
@@ -30,6 +33,10 @@ export default function AllPhotos() {
   const [deleting, setDeleting] = useState(false);
   const [sort, setSort] = useState("date");
   const [order, setOrder] = useState("desc");
+  const [albumChooser, setAlbumChooser] = useState(false);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const sel = usePhotoSelection(photos);
 
   const offsetRef = useRef(0);
   const loadingRef = useRef(false);
@@ -110,6 +117,47 @@ export default function AllPhotos() {
     }
   };
 
+  // ---- Bulk actions on the current selection ----
+  const selAllFav = sel.selectedPhotos.length > 0 && sel.selectedPhotos.every((p) => p.isFavorite);
+
+  const bulkFavorite = async () => {
+    const target = !selAllFav;
+    const todo = sel.selectedPhotos.filter((p) => p.isFavorite !== target);
+    setBulkBusy(true);
+    const updated = new Map();
+    const { failed } = await runBulk(todo, async (p) => {
+      const u = await Photos.toggleFavorite(p.id);
+      updated.set(u.id, u);
+    });
+    setPhotos((ps) => ps.map((p) => updated.get(p.id) || p));
+    setBulkBusy(false);
+    if (failed.length) toast(`${failed.length} item(s) could not be updated`, "error");
+    else toast(target ? "Added to favorites" : "Removed from favorites", "success");
+  };
+
+  const bulkAddToAlbum = async (album) => {
+    try {
+      await AlbumsApi.addPhotos(album.id, [...sel.selected]);
+      toast(`Added ${sel.count} item${sel.count > 1 ? "s" : ""} to "${album.name}"`, "success");
+      setAlbumChooser(false);
+      sel.clear();
+    } catch {
+      toast("Could not add to album", "error");
+    }
+  };
+
+  const bulkDelete = async () => {
+    setBulkBusy(true);
+    const { ok, failed } = await runBulk(sel.selectedPhotos, (p) => Photos.remove(p.id));
+    const removed = new Set(ok.map((p) => p.id));
+    setPhotos((ps) => ps.filter((p) => !removed.has(p.id)));
+    offsetRef.current = Math.max(0, offsetRef.current - removed.size);
+    setBulkBusy(false);
+    setConfirmBulkDelete(false);
+    if (failed.length) toast(`${failed.length} item(s) could not be deleted`, "error");
+    else toast(`Deleted ${removed.size} item${removed.size > 1 ? "s" : ""}`, "success");
+  };
+
   return (
     <motion.div {...pageMotion}>
       <header className="page-head">
@@ -162,6 +210,9 @@ export default function AllPhotos() {
               setShareTarget({ kind: "photo", id: p.id, label: p.originalName })
             }
             onDelete={setPendingDelete}
+            selectedIds={sel.selected}
+            onLongPress={sel.select}
+            onToggleSelect={sel.toggle}
           />
           {/* Sentinel + loader for infinite scroll */}
           <div ref={sentinelRef} className="scroll-sentinel">
@@ -193,6 +244,50 @@ export default function AllPhotos() {
         busy={deleting}
         onConfirm={confirmDeletePhoto}
         onCancel={() => setPendingDelete(null)}
+      />
+
+      <SelectionBar
+        count={sel.count}
+        allSelected={sel.allSelected}
+        onSelectAll={sel.selectAll}
+        onClear={sel.clear}
+        busy={bulkBusy}
+        escapeDisabled={albumChooser || confirmBulkDelete}
+      >
+        <button className="sel-action" onClick={bulkFavorite} disabled={bulkBusy}>
+          <IconHeart width={17} height={17} fill={selAllFav ? "currentColor" : "none"} />
+          <span>{selAllFav ? "Unfavorite" : "Favorite"}</span>
+        </button>
+        <button className="sel-action" onClick={() => setAlbumChooser(true)} disabled={bulkBusy}>
+          <IconAlbums width={17} height={17} />
+          <span>Add to album</span>
+        </button>
+        <button
+          className="sel-action sel-danger"
+          onClick={() => setConfirmBulkDelete(true)}
+          disabled={bulkBusy}
+        >
+          <IconTrash width={17} height={17} />
+          <span>Delete</span>
+        </button>
+      </SelectionBar>
+
+      <AlbumChooser
+        open={albumChooser}
+        count={sel.count}
+        onClose={() => setAlbumChooser(false)}
+        onChoose={bulkAddToAlbum}
+      />
+
+      <ConfirmDialog
+        open={confirmBulkDelete}
+        danger
+        title={`Delete ${sel.count} item${sel.count === 1 ? "" : "s"}?`}
+        message="The selected items will be removed from your library, every album, and storage. This cannot be undone."
+        confirmLabel="Delete"
+        busy={bulkBusy}
+        onConfirm={bulkDelete}
+        onCancel={() => setConfirmBulkDelete(false)}
       />
     </motion.div>
   );

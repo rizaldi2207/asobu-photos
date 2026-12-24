@@ -1,0 +1,199 @@
+/* ---- Floating bulk-action bar ---- */
+.selection-bar {
+  position: fixed;
+  bottom: 24px;
+  /* centre over the main column, beside the 270px sidebar */
+  left: calc(270px + (100vw - 270px) / 2);
+  z-index: 80; /* below modals (90+) and the lightbox (100+) */
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100vw - 270px - 32px);
+  padding: 8px 10px;
+  border-radius: 99px;
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--hairline-strong);
+  background: rgba(20, 20, 27, 0.88);
+  backdrop-filter: blur(14px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+@media (max-width: 820px) {
+  .selection-bar {
+    left: 50%;
+    bottom: 16px;
+    max-width: calc(100vw - 24px);
+  }
+}
+
+.sel-count {
+  padding: 0 10px 0 4px;
+  font-size: 0.92rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.sel-count strong {
+  color: var(--accent);
+  font-weight: 700;
+}
+.sel-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 4px;
+  background: var(--hairline-strong);
+}
+
+.sel-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 99px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 0.88rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+.sel-action:hover:not(:disabled) {
+  background: var(--surface-strong);
+  border-color: var(--hairline);
+}
+.sel-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sel-close {
+  width: 38px;
+  padding: 0;
+  justify-content: center;
+}
+.sel-danger:hover:not(:disabled) {
+  color: #ff6b6b;
+  border-color: #ff6b6b;
+  background: rgba(255, 107, 107, 0.1);
+}
+@media (max-width: 560px) {
+  /* icon-only actions on phones */
+  .sel-action:not(.sel-close) span {
+    display: none;
+  }
+  .sel-action {
+    padding: 0 11px;
+  }
+}
+
+/* ---- Card states ---- */
+.photo-frame {
+  -webkit-touch-callout: none; /* no iOS long-press image menu */
+  -webkit-user-select: none;
+  user-select: none;
+}
+.photo-card.pressing .photo-frame {
+  transform: scale(0.97);
+  transition: transform 0.45s ease;
+}
+.photo-card.selecting .photo-frame {
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+.photo-card.selecting .photo-overlay,
+.photo-card.selecting .play-badge {
+  display: none;
+}
+.photo-card.selecting:hover .photo-frame img {
+  transform: none;
+}
+.photo-card.selected .photo-frame {
+  transform: scale(0.93);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.photo-card.selected .photo-frame img {
+  opacity: 0.82;
+}
+
+.select-check {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: transparent;
+  background: rgba(10, 10, 14, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.photo-card.selected .select-check {
+  color: #1a0f08;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* ---- Album chooser ---- */
+.album-choose-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  overflow-y: auto;
+  margin: 4px 0 16px;
+  padding-right: 4px;
+}
+.album-choose-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.album-choose-item:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: rgba(255, 122, 77, 0.06);
+}
+.album-choose-item:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.album-choose-thumb {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 9px;
+  object-fit: cover;
+  background: var(--bg-elev);
+  display: grid;
+  place-items: center;
+  color: var(--text-faint);
+}
+.album-choose-name {
+  font-weight: 700;
+}
+.album-choose-sub {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+.album-choose-empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--text-dim);
+}
