@@ -1,3 +1,7 @@
+# Fixed project name, so volumes are always asobuphotos_* whatever the checkout
+# folder is called. A different name would silently start with empty volumes.
+name: asobuphotos
+
 services:
   db:
     image: postgres:16-alpine
@@ -74,14 +78,14 @@ services:
     ports:
       - "${FRONTEND_PORT:-8080}:80"
 
-  # ngrok:
-  #   image: ngrok/ngrok:latest
-  #   restart: unless-stopped
-  #   command: http frontend:80 --url=https://resonate-caravan-catnip.ngrok-free.dev
-  #   environment:
-  #     NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
-  #   depends_on:
-  #     - frontend
+  ngrok:
+    image: ngrok/ngrok:latest
+    restart: unless-stopped
+    command: http frontend:80 --url=https://resonate-caravan-catnip.ngrok-free.dev
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
+    depends_on:
+      - frontend
 
 volumes:
   pgdata:
