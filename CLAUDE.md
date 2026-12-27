@@ -25,6 +25,7 @@ docker compose down              # stop (add -v to wipe pgdata/rustfsdata volume
 - App: http://localhost:8080 · Backend health: http://localhost:3000/api/health · RustFS console: http://localhost:9001 (log in with `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`)
 - Copy `.env.example` to `.env` and set `MINIO_ROOT_PASSWORD` (required; compose refuses to start without it). It also becomes RustFS's root secret key. Backend :3000 and RustFS :9000/:9001 are published on 127.0.0.1 only. If you change `FRONTEND_PORT`, also set `PUBLIC_BASE_URL` to match or share links break.
 - The `rustfs` service is pinned to an explicit version (`rustfs/rustfs:1.0.7`); bump it deliberately. There is no bucket-init container: the backend's `ensureBucket()` creates the bucket on boot.
+- Backup/restore: `scripts/{backup,restore,verify}.{ps1,sh}`, documented in `docs/backup-restore.md`. Keep the `.ps1` and `.sh` versions and that document in sync. `pgdata` and `rustfsdata` must always be backed up and restored as a pair.
 
 Running a service outside its container (npm scripts exist only per-service):
 
