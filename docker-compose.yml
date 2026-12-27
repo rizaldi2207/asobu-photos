@@ -87,6 +87,20 @@ services:
     depends_on:
       - frontend
 
+  # Backup tool, not part of the running app: the profile keeps `up` from starting
+  # it. scripts/backup.* and scripts/restore.* run it and mount the repository at
+  # /repo. See docs/backup-restore.md.
+  restic:
+    image: restic/restic:0.20.0
+    profiles: ["backup"]
+    network_mode: none
+    environment:
+      RESTIC_REPOSITORY: /repo
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+    volumes:
+      - pgdata:/data/pgdata
+      - rustfsdata:/data/rustfsdata
+
 volumes:
   pgdata:
   # The old MinIO volume (asobuphotos_miniodata) is intentionally no longer

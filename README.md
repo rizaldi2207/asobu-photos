@@ -84,7 +84,8 @@ PUBLIC_BASE_URL=http://localhost:8090
 scripts/backup.sh         # Linux / macOS
 ```
 
-Aplikasi offline selama backup ditulis, dan `.env` tidak ikut di-backup. Lihat
+Backup bersifat incremental dan terenkripsi (memakai restic). Isi `RESTIC_PASSWORD` di `.env` lebih
+dulu. Aplikasi offline selama backup dibuat, dan `.env` tidak ikut di-backup. Lihat
 [docs/backup-restore.md](docs/backup-restore.md) untuk cara restore, verifikasi, dan menguji backup.
 
 ## Migrasi dari instalasi MinIO lama
